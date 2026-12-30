@@ -1,10 +1,10 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
 import os
-from anthropic import Anthropic
+from groq import Groq
 
 app = FastAPI()
-client = Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"))
+client = Groq(api_key=os.environ.get("GROQ_API_KEY"))
 
 class JarvisRequest(BaseModel):
     input: str
@@ -15,12 +15,14 @@ async def jarvis_endpoint(req: JarvisRequest):
     if req.input == "__ping__":
         return {"reply": "pong"}
 
-    message = client.messages.create(
-        model="claude-sonnet-4-6",
-        max_tokens=1024,
-        messages=[{"role": "user", "content": req.input}]
+    completion = client.chat.completions.create(
+        model="llama-3.3-70b-versatile",
+        messages=[
+            {"role": "system", "content": "You are Jarvis, a helpful personal AI assistant. Be concise and direct."},
+            {"role": "user", "content": req.input}
+        ]
     )
-    reply_text = message.content[0].text
+    reply_text = completion.choices[0].message.content
     return {"reply": reply_text}
 
 @app.get("/")
