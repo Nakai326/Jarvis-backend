@@ -26,7 +26,7 @@ async def jarvis_endpoint(req: JarvisRequest):
         return {"reply": "pong"}
 
     completion = client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
+        model="openai/gpt-oss-120b",
         messages=[
             {"role": "system", "content": "You are Jarvis, a helpful personal AI assistant. Be concise and direct."},
             {"role": "user", "content": req.input}
