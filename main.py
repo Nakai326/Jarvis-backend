@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 import os
 from groq import Groq
@@ -34,6 +35,7 @@ async def jarvis_endpoint(req: JarvisRequest):
     reply_text = completion.choices[0].message.content
     return {"reply": reply_text}
 
-@app.get("/")
+@app.get("/", response_class=HTMLResponse)
 async def root():
-    return {"status": "Jarvis is running"}
+    with open("index.html", "r", encoding="utf-8") as f:
+        return f.read()
