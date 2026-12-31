@@ -1,0 +1,18 @@
+# The ONLY sites Jarvis may search. One per line; subdomains are included.
+apnews.com
+reuters.com
+bbc.com
+npr.org
+britannica.com
+wikipedia.org
+nih.gov
+cdc.gov
+nasa.gov
+noaa.gov
+weather.gov
+usa.gov
+mayoclinic.org
+nature.com
+support.apple.com
+docs.python.org
+developer.mozilla.org

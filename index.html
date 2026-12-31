@@ -609,6 +609,8 @@
 
     <label for="backend-url">Backend URL</label>
     <input id="backend-url" type="url" placeholder="https://your-app.onrender.com/jarvis" autocapitalize="off" autocorrect="off" spellcheck="false" />
+    <label for="jarvis-key">Jarvis key</label>
+    <input id="jarvis-key" type="password" placeholder="Same value as JARVIS_KEY on Render" autocomplete="off" />
     <div class="conn-note" id="conn-note"></div>
 
     <div class="sheet-buttons">
@@ -644,7 +646,7 @@
   <button class="chip" data-text="Tell me a joke">Tell me a joke</button>
 </div>
 
-<div class="note">This is a UI preview with canned replies — nothing is sent anywhere yet.</div>
+<div class="note">Live mode sends your message and location to your Jarvis server.</div>
 
 <footer>
   <div id="input-wrap">
@@ -664,6 +666,7 @@
   const settingsBtn = document.getElementById('settings-btn');
   const settingsOverlay = document.getElementById('settings-overlay');
   const backendUrlInput = document.getElementById('backend-url');
+  const keyInput = document.getElementById('jarvis-key');
   const modeMockBtn = document.getElementById('mode-mock');
   const modeLiveBtn = document.getElementById('mode-live');
   const saveSettingsBtn = document.getElementById('save-settings');
@@ -675,11 +678,11 @@
   function loadSettings() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return { mode: 'live', url: window.location.origin + '/jarvis' };
+      if (!raw) return { mode: 'live', url: window.location.origin + '/jarvis', key: '' };
       const parsed = JSON.parse(raw);
-      return { mode: parsed.mode || 'mock', url: parsed.url || '' };
+      return { mode: parsed.mode || 'mock', url: parsed.url || '', key: parsed.key || '' };
     } catch (e) {
-      return { mode: 'live', url: window.location.origin + '/jarvis' };
+      return { mode: 'live', url: window.location.origin + '/jarvis', key: '' };
     }
   }
 
@@ -714,6 +717,7 @@
 
   function openSettings() {
     backendUrlInput.value = settings.url;
+    keyInput.value = settings.key;
     setModeToggle(settings.mode);
     connNote.textContent = '';
     connNote.className = 'conn-note';
@@ -742,6 +746,7 @@
 
   saveSettingsBtn.addEventListener('click', async () => {
     const url = backendUrlInput.value.trim();
+    const key = keyInput.value.trim();
     if (pendingMode === 'live' && !url) {
       connNote.textContent = 'Enter a backend URL to use live mode.';
       connNote.className = 'conn-note err';
@@ -754,7 +759,7 @@
       try {
         const resp = await fetch(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-Jarvis-Key': key },
           body: JSON.stringify({ input: '__ping__', source: 'ios-web-preview' })
         });
         if (!resp.ok) throw new Error('Server responded with status ' + resp.status);
@@ -766,7 +771,7 @@
         connNote.className = 'conn-note err';
       }
     }
-    settings = { mode: pendingMode, url };
+    settings = { mode: pendingMode, url, key };
     saveSettings(settings);
     refreshHeaderStatus();
     if (connectionOk) {
@@ -838,12 +843,26 @@
     return mockReplies[Math.floor(Math.random() * mockReplies.length)];
   }
 
+  // Fresh GPS fix for each message, so weather follows you around.
+  function getPosition() {
+    return new Promise((resolve) => {
+      if (!navigator.geolocation) return resolve({});
+      navigator.geolocation.getCurrentPosition(
+        (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
+        () => resolve({}),
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+      );
+    });
+  }
+
   async function fetchLiveReply(text) {
+    const position = await getPosition();
     const resp = await fetch(settings.url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ input: text, source: 'ios-web-preview' })
+      headers: { 'Content-Type': 'application/json', 'X-Jarvis-Key': settings.key },
+      body: JSON.stringify({ input: text, source: 'ios-web-preview', ...position })
     });
+    if (resp.status === 401) throw new Error('wrong or missing Jarvis key: open settings');
     if (!resp.ok) throw new Error('Server responded with ' + resp.status);
     const data = await resp.json();
     if (typeof data.reply !== 'string') throw new Error('Response had no "reply" field');
@@ -867,7 +886,7 @@
         addMessage(reply, 'bot');
       } catch (err) {
         removeTyping();
-        addMessage("Couldn't reach your backend (" + err.message + "). Falling back to a mock reply:\n\n" + pickReply(userText), 'bot');
+        addMessage("Couldn't reach your backend (" + err.message + ").", 'bot');
       }
       return;
     }
